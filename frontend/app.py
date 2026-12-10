@@ -1,7 +1,14 @@
 import streamlit as st
-import requests
 
-API_URL = "http://127.0.0.1:8000"
+from frontend.utils.session import (
+    initialize_session,
+    is_authenticated,
+    logout_session
+)
+
+from frontend.views.login import render_login
+from frontend.views.register import render_register
+from frontend.views.dashboard import render_dashboard
 
 st.set_page_config(
     page_title="TravelMate AI",
@@ -9,41 +16,33 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("✈️ TravelMate AI")
+initialize_session()
 
-st.subheader("Your Personal AI Travel Planner")
+def main():
 
-st.subheader("Create a Test Trip")
+    if is_authenticated():
 
-destination = st.text_input("Destination")
-days = st.number_input("Number of Days", min_value=1, step=1)
-budget = st.number_input("Budget", min_value=0.0)
+        render_dashboard()
 
-if st.button("Create Trip"):
-
-    if not destination.strip():
-        st.warning("Please enter a destination.")
+        if st.button("Logout"):
+            logout_session()
+            st.rerun()
 
     else:
-        trip_data = {
-            "destination": destination,
-            "days": days,
-            "budget": budget if budget > 0 else None
-        }
 
-        try:
-            response = requests.post(
-                "http://127.0.0.1:8000/trips",
-                json=trip_data,
-                timeout=5
-            )
+        page = st.radio(
+            "Authentication",
+            ["Login", "Registration"],
+            horizontal=True
+        )
 
-            if response.status_code == 200:
-                st.success("Trip created successfully!")
-                st.json(response.json())
-            else:
-                st.error(f"Something went wrong: {response.status_code}")
+        if page == "Login":
+            render_login()
 
-        except requests.exceptions.ConnectionError:
-            st.error("Cannot connect to backend.")
+        else:
+            render_register()
+
+
+if __name__ == "__main__":
+    main()
 

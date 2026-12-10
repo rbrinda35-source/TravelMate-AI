@@ -1,0 +1,276 @@
+
+import streamlit as st
+from datetime import date
+
+from frontend.services.trip_service import (
+    get_trips,
+    create_trip,
+    update_trip,
+    delete_trip
+)
+
+
+def render_dashboard():
+
+    access_token = st.session_state.access_token
+
+    st.title("✈️ TravelMate AI")
+    st.subheader("Your Travel Dashboard")
+
+    # Initialize edit state
+    if "editing_trip_id" not in st.session_state:
+        st.session_state.editing_trip_id = None
+
+    # ----------------------------------
+    # CREATE NEW TRIP
+    # ----------------------------------
+
+    st.subheader("Create a New Trip")
+
+    with st.form("create_trip_form"):
+
+        destination = st.text_input("Destination")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            start_date = st.date_input(
+                "Start Date",
+                value=date.today()
+            )
+
+        with col2:
+            end_date = st.date_input(
+                "End Date",
+                value=date.today()
+            )
+
+        col3, col4 = st.columns(2)
+
+        with col3:
+            budget = st.number_input(
+                "Budget (Optional)",
+                min_value=0.0,
+                value=0.0,
+                step=1000.0
+            )
+
+        with col4:
+            currency = st.selectbox(
+                "Currency",
+                ["INR", "USD", "EUR", "GBP"]
+            )
+
+        submitted = st.form_submit_button(
+            "Create Trip",
+            use_container_width=True
+        )
+
+        if submitted:
+
+            if not destination.strip():
+                st.error("Please enter a destination.")
+
+            elif end_date < start_date:
+                st.error("End date cannot be before start date.")
+
+            else:
+                trip_data = {
+                    "destination": destination.strip(),
+                    "start_date": start_date.isoformat(),
+                    "end_date": end_date.isoformat(),
+                    "budget": budget if budget > 0 else None,
+                    "currency": currency
+                }
+
+                try:
+                    create_trip(access_token, trip_data)
+
+                    st.success("Trip created successfully!")
+                    st.rerun()
+
+                except Exception as e:
+                    st.error(f"Unable to create trip: {e}")
+
+    st.divider()
+
+    # ----------------------------------
+    # FETCH SAVED TRIPS
+    # ----------------------------------
+
+    st.subheader("My Saved Trips")
+
+    try:
+        trips = get_trips(access_token)
+
+    except Exception as e:
+        st.error(f"Unable to load trips: {e}")
+        return
+
+    if not trips:
+        st.info("No trips yet. Create your first trip above!")
+
+    else:
+
+        for trip in trips:
+
+            with st.container(border=True):
+
+                col1, col2, col3 = st.columns([3, 1, 1])
+
+                with col1:
+                    st.subheader(f"📍 {trip['destination']}")
+
+                    st.write(
+                        f"**Travel Dates:** "
+                        f"{trip['start_date']} → {trip['end_date']}"
+                    )
+
+                    if trip["budget"] is not None:
+                        st.write(
+                            f"**Budget:** "
+                            f"{trip['budget']} {trip['currency']}"
+                        )
+                    else:
+                        st.write("**Budget:** Not specified")
+
+                with col2:
+                    if st.button(
+                        "✏️ Edit",
+                        key=f"edit_{trip['id']}",
+                        use_container_width=True
+                    ):
+                        st.session_state.editing_trip_id = trip["id"]
+                        st.rerun()
+
+                with col3:
+                    if st.button(
+                        "🗑️ Delete",
+                        key=f"delete_{trip['id']}",
+                        use_container_width=True
+                    ):
+                        try:
+                            delete_trip(access_token, trip["id"])
+
+                            if st.session_state.editing_trip_id == trip["id"]:
+                                st.session_state.editing_trip_id = None
+
+                            st.success("Trip deleted successfully!")
+                            st.rerun()
+
+                        except Exception as e:
+                            st.error(f"Unable to delete trip: {e}")
+
+    # ----------------------------------
+    # EDIT EXISTING TRIP
+    # ----------------------------------
+
+    editing_trip = next(
+        (
+            trip for trip in trips
+            if trip["id"] == st.session_state.editing_trip_id
+        ),
+        None
+    )
+
+    if editing_trip:
+
+        st.divider()
+        st.subheader(f"✏️ Edit Trip: {editing_trip['destination']}")
+
+        with st.form("edit_trip_form"):
+
+            updated_destination = st.text_input(
+                "Destination",
+                value=editing_trip["destination"]
+            )
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+                updated_start_date = st.date_input(
+                    "Start Date",
+                    value=date.fromisoformat(editing_trip["start_date"])
+                )
+
+            with col2:
+                updated_end_date = st.date_input(
+                    "End Date",
+                    value=date.fromisoformat(editing_trip["end_date"])
+                )
+
+            col3, col4 = st.columns(2)
+
+            with col3:
+                updated_budget = st.number_input(
+                    "Budget (Optional)",
+                    min_value=0.0,
+                    value=float(editing_trip["budget"] or 0),
+                    step=1000.0
+                )
+
+            currencies = ["INR", "USD", "EUR", "GBP"]
+
+            current_currency = editing_trip["currency"]
+
+            if current_currency not in currencies:
+                currencies.append(current_currency)
+
+            with col4:
+                updated_currency = st.selectbox(
+                    "Currency",
+                    currencies,
+                    index=currencies.index(current_currency)
+                )
+
+            col5, col6 = st.columns(2)
+
+            with col5:
+                save = st.form_submit_button(
+                    "Save Changes",
+                    use_container_width=True
+                )
+
+            with col6:
+                cancel = st.form_submit_button(
+                    "Cancel",
+                    use_container_width=True
+                )
+
+            if save:
+
+                if not updated_destination.strip():
+                    st.error("Please enter a destination.")
+
+                elif updated_end_date < updated_start_date:
+                    st.error("End date cannot be before start date.")
+
+                else:
+
+                    updated_trip_data = {
+                        "destination": updated_destination.strip(),
+                        "start_date": updated_start_date.isoformat(),
+                        "end_date": updated_end_date.isoformat(),
+                        "budget": (
+                            updated_budget if updated_budget > 0 else None
+                        ),
+                        "currency": updated_currency
+                    }
+
+                    try:
+                        update_trip(
+                            access_token,
+                            editing_trip["id"],
+                            updated_trip_data
+                        )
+
+                        st.session_state.editing_trip_id = None
+                        st.success("Trip updated successfully!")
+                        st.rerun()
+
+                    except Exception as e:
+                        st.error(f"Unable to update trip: {e}")
+
+            if cancel:
+                st.session_state.editing_trip_id = None
+                st.rerun()

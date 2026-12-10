@@ -10,11 +10,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import get_db
-from backend.models import User, Trip
+from backend.models import User, Trip, Itinerary
+from backend.dependencies import get_current_user
 from backend.schemas.auth import LoginRequest, TokenResponse
 from backend.schemas.user import UserCreate, UserResponse
 from backend.schemas.trip import TripCreate, TripResponse, TripUpdate
 from backend.security import hash_password, verify_password, create_access_token
+
 
 app = FastAPI(
     title="TravelMate AI",
@@ -22,49 +24,55 @@ app = FastAPI(
     version="1.0.0"
 )
 
-class Trip(BaseModel):
-    destination: str
-    days: int
-    budget: Optional[float] = None
-
 @app.get("/")
 def home():
     return {"message": "Welcome to TravelMate AI Backend! Use the API endpoints to plan your next adventure."}
 
-@app.post("/trips")
-def create_trip(trips: Trip):
-    return {
-        "message": "Trip created successfully!",
-        "trip_details": trips
-    }
+@app.post("/trips", response_model=TripResponse)
+def create_trip(
+        trip_data: TripCreate,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user)
+    ):
+        new_trip = Trip(
+            **trip_data.model_dump(),
+            user_id=current_user.id
+        )
 
-@app.get("/trips/{user_id}", response_model=list[TripResponse])
+        db.add(new_trip)
+        db.commit()
+        db.refresh(new_trip)
+
+        return new_trip
+
+@app.get("/trips", response_model=list[TripResponse])
 def get_user_trips(
-    user_id: UUID,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     statement = (
         select(Trip)
-        .where(Trip.user_id == user_id)
+        .where(Trip.user_id == current_user.id)
         .order_by(Trip.created_at.desc())
     )
 
     trips = db.scalars(statement).all()
     return trips
 
-@app.post("trips/{user_id}", response_model=TripResponse, status_code=201)
+@app.post("/trips", response_model=TripResponse, status_code=201)
 def create_trip(
-    user_id: UUID,
     trip_data: TripCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
     new_trip = Trip(
-        user_id=user_id,
-        destination=trip_data.destination,
-        start_date=trip_data.start_date,
-        end_date=trip_data.end_date,
-        budget=trip_data.budget,
-        currency=trip_data.currency.upper()
+        user_id=current_user.id,
+        **trip_data.model_dump()
+        # destination=trip_data.destination,
+        # start_date=trip_data.start_date,
+        # end_date=trip_data.end_date,
+        # budget=trip_data.budget,
+        # currency=trip_data.currency.upper()
     )
 
     db.add(new_trip)
@@ -77,9 +85,15 @@ def create_trip(
 def update_trip(
     trip_id: UUID,
     trip_data: TripUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    trip = db.get(Trip, trip_id)
+    trip = db.scalar(
+        select(Trip).where(
+            Trip.id == trip_id,
+            Trip.user_id == current_user.id
+        )
+    )
 
     if not trip:
         raise HTTPException(
@@ -98,12 +112,18 @@ def update_trip(
 
     return trip
 
-@app.delete("trips/{trip_id}")
+@app.delete("/trips/{trip_id}")
 def deleteTrip(
     trip_id: UUID,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
 ):
-    trip = db.get(Trip, trip_id)
+    trip = db.scalar( 
+        select(Trip).where(
+            Trip.id == trip_id,
+            Trip.user_id == current_user.id
+        ) 
+    )
 
     if not trip:
         raise HTTPException(
