@@ -9,6 +9,7 @@ from frontend.services.trip_service import (
     delete_trip
 )
 
+from frontend.components.trip_chat import render_trip_chat
 
 def render_dashboard():
 
@@ -161,6 +162,29 @@ def render_dashboard():
                         except Exception as e:
                             st.error(f"Unable to delete trip: {e}")
 
+                st.divider()
+
+                st.markdown("### 🗺️ Generated Itinerary")
+
+                itineraries = trip.get("itineraries", [])
+
+                if itineraries:
+                    for day in itineraries:
+                        with st.expander(
+                            f"Day {day['day_number']}: {day['title']}"
+                        ):
+                            for activity in day["activities"]:
+                                st.markdown(
+                                    f"**{activity["time"]}** — {activity["activity"]}" 
+                                )
+                                st.caption(f"📍{activity["location"]}")
+                else:
+                    st.info("No itinerary available for this trip yet.")                            
+
+                render_trip_chat(
+                    trip=trip,
+                    access_token=access_token
+                )
     # ----------------------------------
     # EDIT EXISTING TRIP
     # ----------------------------------

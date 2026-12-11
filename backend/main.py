@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from uuid import UUID
+import logging
 
 from fastapi import Depends, HTTPException
 from sqlalchemy import select
@@ -15,6 +16,9 @@ from backend.dependencies import get_current_user
 from backend.schemas.auth import LoginRequest, TokenResponse
 from backend.schemas.user import UserCreate, UserResponse
 from backend.schemas.trip import TripCreate, TripResponse, TripUpdate
+from backend.schemas.chat import ChatRequest, ChatResponse
+from backend.schemas.itinerary import GeneratedItinerarySchema
+from backend.services.ai_service import generate_itinerary, edit_itinerary
 from backend.security import hash_password, verify_password, create_access_token
 
 
@@ -34,16 +38,63 @@ def create_trip(
         db: Session = Depends(get_db),
         current_user: User = Depends(get_current_user)
     ):
+
+        # 1. Generate itinerary using Gemini
+        try:
+            generated_itinerary = generate_itinerary(
+                destination=trip_data.destination,
+                start_date=str(trip_data.start_date),
+                end_date=str(trip_data.end_date),
+                budget=trip_data.budget,
+                currency=trip_data.currency
+            )
+
+        except Exception:
+            logging.exception("Itinerary generation failed")
+
+            raise HTTPException(
+                status_code=502,
+                detail="Unable to generate itinerary"
+            )
+
+        # 2. Create the trip
         new_trip = Trip(
             **trip_data.model_dump(),
             user_id=current_user.id
         )
 
         db.add(new_trip)
-        db.commit()
-        db.refresh(new_trip)
+        db.flush()
+
+        # 3. Create itinerary database records
+        for day in generated_itinerary.days:
+            new_itinerary = Itinerary(
+                trip_id = new_trip.id,
+                day_number = day.day,
+                title = day.title,
+                activities = [
+                    activity.model_dump()
+                    for activity in day.activities
+                ]
+            )
+
+            db.add(new_itinerary)
+
+        # 4. Save trip and itinerary together
+        try:
+            db.commit()
+            db.refresh(new_trip)
+
+        except Exception:
+            db.rollback()
+            raise HTTPException(
+                status_code=500,
+                detail="Unable to save trip and itinerary"
+            )
 
         return new_trip
+
+
 
 @app.get("/trips", response_model=list[TripResponse])
 def get_user_trips(
@@ -203,4 +254,111 @@ def login_user(
         "access_token": access_token,
         "token_type": "bearer"
     }
-        
+
+
+@app.post("/trips/chat", response_model=ChatResponse)
+def chat_with_itinerary(
+    chat_data: ChatRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # 1. Find trip belonging to the logged-in user
+    trip = db.scalar(
+        select(Trip).where(
+            Trip.id == chat_data.trip_id,
+            Trip.user_id == current_user.id
+        )
+    )
+
+    if not trip:
+        raise HTTPException(
+            status_code=404,
+            detail="Trip not found"
+        )
+
+    # 2. Fetch all saved itinerary days
+    itineraries = db.scalars(
+        select(Itinerary).where(
+            Itinerary.trip_id == trip.id
+        ).order_by(Itinerary.day_number)
+    ).all()
+
+    if not itineraries:
+        raise HTTPException(
+            status_code=404,
+            detail="No itinerary found for this trip"
+        )
+
+    # 3. Build complete existing itinerary
+    current_itinerary = {
+        "destination": trip.destination,
+        "days": [
+            {
+                "day": item.day_number,
+                "title": item.title,
+                "activities": item.activities
+            }
+            for item in itineraries
+        ]
+    }
+
+    # 4. Ask Gemini to modify the itinerary
+    try:
+        updated_itinerary = edit_itinerary(
+            current_itinerary=current_itinerary,
+            history=chat_data.history,
+            message=chat_data.message
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="AI itinerary editing failed"
+        )
+
+    # 5. Map existing database rows by day number
+    existing_days = {
+        item.day_number: item
+        for item in itineraries
+    }
+
+    # 6. Update existing days or insert new days
+    for day in updated_itinerary.days:
+
+        existing_day = existing_days.get(day.day)
+
+        if existing_day:
+            existing_day.title = day.title
+            existing_day.activities = [
+                activity.model_dump()
+                for activity in day.activities
+            ]
+
+        else:
+            new_day = Itinerary(
+                trip_id=trip.id,
+                day_number=day.day,
+                title=day.title,
+                activities=[
+                    activity.model_dump()
+                    for activity in day.activities
+                ]
+            )
+            db.add(new_day)
+
+    # 7. Save changes
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save updated itinerary"
+        )
+
+    # 8. Return updated itinerary
+    return ChatResponse(
+        trip_id=trip.id,
+        message="Itinerary updated and saved successfully",
+        updated_itinerary=updated_itinerary.model_dump()
+    )

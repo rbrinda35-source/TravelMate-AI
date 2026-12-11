@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from backend.schemas.itinerary import ItineraryResponse
 
 class TripCreate(BaseModel):
     destination: str = Field(min_length=2, max_length=150)
@@ -30,6 +31,7 @@ class TripResponse(BaseModel):
     currency: str
     created_at: datetime
     updated_at: datetime
-
+    itineraries: list[ItineraryResponse] = Field(default_factory=list)
+    
 class TripUpdate(TripCreate):
     pass

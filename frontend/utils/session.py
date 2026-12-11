@@ -8,6 +8,9 @@ def initialize_session():
     if "user" not in st.session_state:
         st.session_state.user = None
 
+    if "chat_history" not in st.session_state:
+        st.session_state.chat_history = {}
+
 
 def is_authenticated() -> bool:
     return st.session_state.access_token is not None
