@@ -8,7 +8,7 @@ from frontend.services.trip_service import (
     update_trip,
     delete_trip
 )
-
+from frontend.services.weather_service import get_destination_weather
 from frontend.components.trip_chat import render_trip_chat
 
 def render_dashboard():
@@ -162,6 +162,95 @@ def render_dashboard():
                         except Exception as e:
                             st.error(f"Unable to delete trip: {e}")
 
+                
+                
+                with st.expander("🌤️ View Detailed Weather", expanded=False):
+
+                    try:
+                        weather = get_destination_weather(
+                            destination=trip["destination"],
+                            start_date=trip["start_date"],
+                            end_date=trip["end_date"]
+                        )
+
+                        current = weather["current"]
+
+                        st.markdown("#### Current Weather")
+
+                        col1, col2, col3 = st.columns(3)
+
+                        col1.metric(
+                            "Temperature",
+                            f"{current['temperature']} °C"
+                        )
+
+                        col2.metric(
+                            "Feels Like",
+                            f"{current['feels_like']} °C"
+                        )
+
+                        col3.metric(
+                            "Humidity",
+                            f"{current['humidity']}%"
+                        )
+
+                        st.caption(
+                            f"Wind Speed: {current['wind_speed']} km/h"
+                        )
+
+                        st.divider()
+
+                        st.markdown("#### 🧳 Trip Date Forecast")
+
+                        daily = weather["daily"]
+
+                        weather_conditions = {
+                            0: ("☀️", "Clear sky"),
+                            1: ("🌤️", "Mainly clear"),
+                            2: ("⛅", "Partly cloudy"),
+                            3: ("☁️", "Overcast"),
+                            45: ("🌫️", "Fog"),
+                            48: ("🌫️", "Fog"),
+                            51: ("🌦️", "Light drizzle"),
+                            53: ("🌦️", "Drizzle"),
+                            55: ("🌧️", "Heavy drizzle"),
+                            61: ("🌧️", "Slight rain"),
+                            63: ("🌧️", "Moderate rain"),
+                            65: ("🌧️", "Heavy rain"),
+                            71: ("🌨️", "Slight snow"),
+                            73: ("🌨️", "Moderate snow"),
+                            75: ("❄️", "Heavy snow"),
+                            80: ("🌦️", "Rain showers"),
+                            81: ("🌧️", "Rain showers"),
+                            82: ("⛈️", "Heavy showers"),
+                            95: ("⛈️", "Thunderstorm"),
+                            96: ("⛈️", "Thunderstorm with hail"),
+                            99: ("⛈️", "Heavy thunderstorm")
+                        }
+
+                        for i, forecast_date in enumerate(daily["date"]):
+
+                            code = daily["weather_code"][i]
+                            min_temp = daily["temperature_min"][i]
+                            max_temp = daily["temperature_max"][i]
+
+                            icon, condition = weather_conditions.get(
+                                code,
+                                ("🌡️", "Unknown")
+                            )
+
+                            col1, col2, col3 = st.columns(3)
+
+                            col1.write(f"**{forecast_date}**")
+                            col2.write(f"{icon} {condition}")
+                            col3.write(f"**{min_temp}°C / {max_temp}°C**")
+
+                        st.caption("Temperatures: Min / Max")
+
+                    except Exception as e:
+                        st.warning(f"Weather unavailable: {e}")
+
+
                 st.divider()
 
                 st.markdown("### 🗺️ Generated Itinerary")
@@ -175,9 +264,9 @@ def render_dashboard():
                         ):
                             for activity in day["activities"]:
                                 st.markdown(
-                                    f"**{activity["time"]}** — {activity["activity"]}" 
+                                    f"**{activity['time']}** — {activity['activity']}" 
                                 )
-                                st.caption(f"📍{activity["location"]}")
+                                st.caption(f"📍{activity['location']}")
                 else:
                     st.info("No itinerary available for this trip yet.")                            
 

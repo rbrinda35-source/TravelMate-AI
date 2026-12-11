@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 from typing import Optional
-
+from datetime import date
 from uuid import UUID
 import logging
 
@@ -18,7 +18,15 @@ from backend.schemas.user import UserCreate, UserResponse
 from backend.schemas.trip import TripCreate, TripResponse, TripUpdate
 from backend.schemas.chat import ChatRequest, ChatResponse
 from backend.schemas.itinerary import GeneratedItinerarySchema
+from backend.schemas.weather import (
+    WeatherResponseSchema,
+    DailyWeatherSchema,
+    CurrentWeatherSchema
+)
+
 from backend.services.ai_service import generate_itinerary, edit_itinerary
+from backend.services.weather_service import get_weather
+from backend.services.location_service import get_coordinates
 from backend.security import hash_password, verify_password, create_access_token
 
 
@@ -362,3 +370,61 @@ def chat_with_itinerary(
         message="Itinerary updated and saved successfully",
         updated_itinerary=updated_itinerary.model_dump()
     )
+
+
+@app.get("/weather", response_model=WeatherResponseSchema)
+async def get_destination_weather(
+    destination: str,
+    start_date: date,
+    end_date: date
+):
+    try:
+        if end_date < start_date:
+            raise HTTPException(
+                status_code=400,
+                detail="End date cannot be before start date"
+            )
+        
+        coordinates = await get_coordinates(destination)
+
+        if not coordinates:
+            raise HTTPException(
+                status_code=404,
+                detail="Destination not found"
+            )            
+
+        raw_data = await get_weather(
+            latitude=coordinates["latitude"],
+            longitude=coordinates["longitude"],
+            start_date=start_date.isoformat(),
+            end_date=end_date.isoformat()
+        )
+
+        return {
+            "latitude": raw_data["latitude"],
+            "longitude": raw_data["longitude"],
+            "timezone": raw_data["timezone"],
+            "current": {
+                "temperature": raw_data["current"]["temperature_2m"],
+                "humidity": raw_data["current"]["relative_humidity_2m"],
+                "feels_like": raw_data["current"]["apparent_temperature"],
+                "weather_code": raw_data["current"]["weather_code"],
+                "wind_speed": raw_data["current"]["wind_speed_10m"]
+            },
+            "daily": {
+                "date": raw_data["daily"]["time"],
+                "weather_code": raw_data["daily"]["weather_code"],
+                "temperature_max": raw_data["daily"]["temperature_2m_max"],
+                "temperature_min": raw_data["daily"]["temperature_2m_min"]
+            }
+        }
+    
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Weather service unavailable: {str(e)}"
+        )
+
