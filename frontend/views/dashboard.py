@@ -11,6 +11,13 @@ from frontend.services.trip_service import (
 from frontend.services.weather_service import get_destination_weather
 from frontend.components.trip_chat import render_trip_chat
 
+from frontend.services.location_service import (
+    get_destination_location,
+    get_itinerary_locations
+)
+from frontend.services.route_service import get_route
+from frontend.components.map_view import render_map
+
 def render_dashboard():
 
     access_token = st.session_state.access_token
@@ -270,10 +277,75 @@ def render_dashboard():
                 else:
                     st.info("No itinerary available for this trip yet.")                            
 
+                # Destination Map
+                with st.expander("🗺️ View Destination Map"):
+                    try:
+                        location = get_destination_location(
+                            trip["destination"]
+                        )
+
+                        itineraries = trip.get("itineraries", [])
+
+                        attraction_locations = get_itinerary_locations(
+                            itineraries,
+                            trip["destination"]
+                        )
+
+                        # Calculate routes separately for each day
+                        route_geometries = []
+                        total_distance = 0
+
+                        for day in itineraries:
+
+                            day_number = day["day_number"]
+
+                            day_locations = [
+                                place
+                                for place in attraction_locations
+                                if place["day"] == day_number
+                            ]
+
+                            if len(day_locations) < 2:
+                                continue
+
+                            coordinates = [
+                                (place["latitude"], place["longitude"])
+                                for place in day_locations
+                            ]
+
+                            try:
+                                route = get_route(coordinates)
+
+                                if route:
+                                    route_geometries.append(route["geometry"])
+                                    total_distance += route["distance_km"]
+
+                            except Exception as e:
+                                st.warning(f"Day {day_number} route unavailable: {e}")
+
+                        render_map(
+                            latitude=location["latitude"],
+                            longitude=location["longitude"],
+                            destination=trip["destination"],
+                            locations=attraction_locations,
+                            route_geometries=route_geometries
+                        )
+
+                        if route_geometries:
+                            st.metric(
+                                "Total Road Distance",
+                                f"{total_distance:.2f} km"
+                            )
+
+                    except Exception as e:
+                        st.warning(f"Map unavailable: {e}")
+
                 render_trip_chat(
                     trip=trip,
                     access_token=access_token
                 )
+
+                
     # ----------------------------------
     # EDIT EXISTING TRIP
     # ----------------------------------

@@ -23,10 +23,12 @@ from backend.schemas.weather import (
     DailyWeatherSchema,
     CurrentWeatherSchema
 )
+from backend.schemas.route import RouteRequest, RouteResponse
 
 from backend.services.ai_service import generate_itinerary, edit_itinerary
 from backend.services.weather_service import get_weather
 from backend.services.location_service import get_coordinates
+from backend.services.route_service import get_route
 from backend.security import hash_password, verify_password, create_access_token
 
 
@@ -428,3 +430,42 @@ async def get_destination_weather(
             detail=f"Weather service unavailable: {str(e)}"
         )
 
+@app.get("/locations")
+async def get_destination_location(destination: str):
+
+    coordinates = await get_coordinates(destination)
+
+    if not coordinates:
+        raise HTTPException(
+            status_code=404,
+            detail="Destination not found"
+        )
+
+    return {
+        "destination": destination,
+        "latitude": coordinates["latitude"],
+        "longitude": coordinates["longitude"]
+    }
+
+@app.post("/routes", response_model=RouteResponse)
+async def calculate_route(route_data: RouteRequest):
+
+    try:
+        route = await get_route(route_data.coordinates)
+
+        if not route:
+            raise HTTPException(
+                status_code=400,
+                detail="Unable to calculate route"
+            )
+
+        return route
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Routing service unavailable: {str(e)}"
+        )
