@@ -24,11 +24,16 @@ from backend.schemas.weather import (
     CurrentWeatherSchema
 )
 from backend.schemas.route import RouteRequest, RouteResponse
+from backend.schemas.budget import BudgetResponse
 
-from backend.services.ai_service import generate_itinerary, edit_itinerary
+from backend.services.ai_service import generate_itinerary, edit_itinerary, estimate_budget
 from backend.services.weather_service import get_weather
 from backend.services.location_service import get_coordinates
 from backend.services.route_service import get_route
+from backend.services.budget_service import (
+    calculate_budget_summary,
+    calculate_category_total
+)
 from backend.security import hash_password, verify_password, create_access_token
 
 
@@ -469,3 +474,83 @@ async def calculate_route(route_data: RouteRequest):
             status_code=502,
             detail=f"Routing service unavailable: {str(e)}"
         )
+
+
+@app.post("/trips/{trip_id}/budget", response_model=BudgetResponse)
+def generate_trip_budget(
+    trip_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    trip = db.scalar(
+        select(Trip).where(
+            Trip.id == trip_id,
+            Trip.user_id == current_user.id
+        )
+    )
+
+    if not trip:
+        raise HTTPException(status_code=404, detail="Trip not found")
+
+    if trip.budget is None or trip.budget <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Please set a valid trip budget first"
+        )
+
+    itinerary_days = db.scalars(
+        select(Itinerary)
+        .where(Itinerary.trip_id == trip.id)
+        .order_by(Itinerary.day_number)
+    ).all()
+
+    if not itinerary_days:
+        raise HTTPException(
+            status_code=400,
+            detail="No itinerary found for this trip"
+        )
+
+    itinerary = [
+        {
+            "day": day.day_number,
+            "title": day.title,
+            "activities": day.activities
+        }
+        for day in itinerary_days
+    ]
+
+    number_of_days = (trip.end_date - trip.start_date).days + 1
+
+    breakdown = estimate_budget(
+        destination=trip.destination,
+        start_date=trip.start_date.isoformat(),
+        end_date=trip.end_date.isoformat(),
+        total_budget=float(trip.budget),
+        currency=trip.currency,
+        itinerary=itinerary
+    )
+
+    breakdown_data = breakdown.model_dump()
+    estimated_total = calculate_category_total(breakdown_data)
+
+    if estimated_total > float(trip.budget):
+        raise HTTPException(
+            status_code=502,
+            detail="AI estimated expenses exceed the trip budget. Please retry."
+        )
+
+    summary = calculate_budget_summary(
+        total_budget=float(trip.budget),
+        estimated_cost=estimated_total,
+        number_of_days=number_of_days
+    )
+
+    return BudgetResponse(
+        currency=trip.currency,
+        total_budget=float(trip.budget),
+        estimated_total=estimated_total,
+        remaining_budget=summary["remaining_budget"],
+        daily_budget=summary["daily_budget"],
+        daily_estimated_cost=summary["daily_estimated_cost"],
+        breakdown=breakdown
+    )

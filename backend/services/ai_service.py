@@ -6,6 +6,7 @@ from google import genai
 from google.genai import types
 
 from backend.schemas.itinerary import GeneratedItinerarySchema
+from backend.schemas.budget import BudgetBreakdown
 load_dotenv()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -124,3 +125,49 @@ def edit_itinerary(
     return GeneratedItinerarySchema.model_validate_json(
         response.text
     )
+
+
+def estimate_budget(
+    destination: str,
+    start_date: str,
+    end_date: str,
+    total_budget: float,
+    currency: str,
+    itinerary: dict
+) -> BudgetBreakdown:
+
+    prompt = f"""
+    Estimate travel expenses for this trip.
+
+    Destination: {destination}
+    Start Date: {start_date}
+    End Date: {end_date}
+    Total Budget: {total_budget} {currency}
+
+    Itinerary:
+    {json.dumps(itinerary, indent=2)}
+
+    Estimate expenses in {currency} for these five categories:
+    - accommodation
+    - food
+    - transport
+    - activities
+    - miscellaneous
+
+    Return realistic estimated amounts.
+    The sum of all categories should not exceed
+    the total budget.
+
+    Return only the required structured JSON.
+    """
+
+    response = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=BudgetBreakdown
+        )
+    )
+
+    return BudgetBreakdown.model_validate_json(response.text)

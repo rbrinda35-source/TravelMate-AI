@@ -16,7 +16,9 @@ from frontend.services.location_service import (
     get_itinerary_locations
 )
 from frontend.services.route_service import get_route
+from frontend.services.budget_service import generate_trip_budget
 from frontend.components.map_view import render_map
+from backend.utils.currency import get_currency_symbol
 
 def render_dashboard():
 
@@ -278,7 +280,7 @@ def render_dashboard():
                     st.info("No itinerary available for this trip yet.")                            
 
                 # Destination Map
-                with st.expander("🗺️ View Destination Map"):
+                with st.expander("📌 View Destination Map"):
                     try:
                         location = get_destination_location(
                             trip["destination"]
@@ -340,6 +342,49 @@ def render_dashboard():
                     except Exception as e:
                         st.warning(f"Map unavailable: {e}")
 
+                # Budget
+                with st.expander("💰 Budget Breakdown", expanded=False):
+
+                    if st.button(
+                        "Generate Budget",
+                        key=f"generate_budget_{trip['id']}"
+                    ):
+                        try:
+                            with st.spinner("Estimating your travel expenses..."):
+                                budget_data = generate_trip_budget(
+                                    access_token=access_token,
+                                    trip_id=trip["id"]
+                                )
+
+                            st.session_state[f"budget_{trip['id']}"] = budget_data
+                            st.success("Budget estimation completed!")
+
+                        except Exception as e:
+                            st.error(f"Unable to generate budget: {e}")
+
+                    budget_data = st.session_state.get(f"budget_{trip['id']}")
+                    
+                    if budget_data:
+                        symbol = get_currency_symbol(budget_data["currency"])
+
+                        col1, col2, col3 = st.columns(3)
+
+                        col1.metric("Total Budget", f"{symbol}{budget_data['total_budget']:,.2f}")
+                        col2.metric("Estimated Cost", f"{symbol}{budget_data['estimated_total']:,.2f}")
+                        col3.metric("Remaining", f"{symbol}{budget_data['remaining_budget']:,.2f}")
+
+                        st.subheader("Daily Budget")
+
+                        col1, col2 = st.columns(2)
+
+                        col1.metric("Daily Budget", f"{symbol}{budget_data['daily_budget']:,.2f}")
+                        col2.metric("Daily Estimated Cost", f"{symbol}{budget_data['daily_estimated_cost']:,.2f}")
+
+                        st.subheader("Expense Breakdown")
+
+                        for category, amount in budget_data["breakdown"].items():
+                            st.write(f"**{category.replace('_', ' ').title()}**: {symbol}{amount:,.2f}")                                                
+                
                 render_trip_chat(
                     trip=trip,
                     access_token=access_token
