@@ -4,6 +4,8 @@ from typing import Optional
 from datetime import date
 from uuid import UUID
 import logging
+from io import BytesIO
+from fastapi import Body
 
 from fastapi import Depends, HTTPException
 from sqlalchemy import select
@@ -13,6 +15,9 @@ from sqlalchemy.exc import IntegrityError
 from backend.database import get_db
 from backend.models import User, Trip, Itinerary
 from backend.dependencies import get_current_user
+from fastapi.responses import StreamingResponse
+from backend.security import hash_password, verify_password, create_access_token
+
 from backend.schemas.auth import LoginRequest, TokenResponse
 from backend.schemas.user import UserCreate, UserResponse
 from backend.schemas.trip import TripCreate, TripResponse, TripUpdate
@@ -25,6 +30,7 @@ from backend.schemas.weather import (
 )
 from backend.schemas.route import RouteRequest, RouteResponse
 from backend.schemas.budget import BudgetResponse
+from backend.schemas.recommendation import RecommendationResponse
 
 from backend.services.ai_service import generate_itinerary, edit_itinerary, estimate_budget
 from backend.services.weather_service import get_weather
@@ -34,8 +40,8 @@ from backend.services.budget_service import (
     calculate_budget_summary,
     calculate_category_total
 )
-from backend.security import hash_password, verify_password, create_access_token
-
+from backend.services.pdf_service import generate_trip_pdf
+from backend.services.recommendation_service import generate_recommendations
 
 app = FastAPI(
     title="TravelMate AI",
@@ -46,70 +52,6 @@ app = FastAPI(
 @app.get("/")
 def home():
     return {"message": "Welcome to TravelMate AI Backend! Use the API endpoints to plan your next adventure."}
-
-@app.post("/trips", response_model=TripResponse)
-def create_trip(
-        trip_data: TripCreate,
-        db: Session = Depends(get_db),
-        current_user: User = Depends(get_current_user)
-    ):
-
-        # 1. Generate itinerary using Gemini
-        try:
-            generated_itinerary = generate_itinerary(
-                destination=trip_data.destination,
-                start_date=str(trip_data.start_date),
-                end_date=str(trip_data.end_date),
-                budget=trip_data.budget,
-                currency=trip_data.currency
-            )
-
-        except Exception:
-            logging.exception("Itinerary generation failed")
-
-            raise HTTPException(
-                status_code=502,
-                detail="Unable to generate itinerary"
-            )
-
-        # 2. Create the trip
-        new_trip = Trip(
-            **trip_data.model_dump(),
-            user_id=current_user.id
-        )
-
-        db.add(new_trip)
-        db.flush()
-
-        # 3. Create itinerary database records
-        for day in generated_itinerary.days:
-            new_itinerary = Itinerary(
-                trip_id = new_trip.id,
-                day_number = day.day,
-                title = day.title,
-                activities = [
-                    activity.model_dump()
-                    for activity in day.activities
-                ]
-            )
-
-            db.add(new_itinerary)
-
-        # 4. Save trip and itinerary together
-        try:
-            db.commit()
-            db.refresh(new_trip)
-
-        except Exception:
-            db.rollback()
-            raise HTTPException(
-                status_code=500,
-                detail="Unable to save trip and itinerary"
-            )
-
-        return new_trip
-
-
 
 @app.get("/trips", response_model=list[TripResponse])
 def get_user_trips(
@@ -131,19 +73,58 @@ def create_trip(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    # 1. Generate itinerary using Gemini
+    try:
+        generated_itinerary = generate_itinerary(
+            destination=trip_data.destination,
+            start_date=str(trip_data.start_date),
+            end_date=str(trip_data.end_date),
+            budget=trip_data.budget,
+            currency=trip_data.currency
+        )
+
+    except Exception:
+        logging.exception("Itinerary generation failed")
+
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to generate itinerary"
+        )
+
+    # 2. Create the trip
     new_trip = Trip(
-        user_id=current_user.id,
-        **trip_data.model_dump()
-        # destination=trip_data.destination,
-        # start_date=trip_data.start_date,
-        # end_date=trip_data.end_date,
-        # budget=trip_data.budget,
-        # currency=trip_data.currency.upper()
+        **trip_data.model_dump(),
+        user_id=current_user.id
     )
 
     db.add(new_trip)
-    db.commit()
-    db.refresh(new_trip)
+    db.flush()
+
+    # 3. Save generated itinerary days
+    for day in generated_itinerary.days:
+        new_itinerary = Itinerary(
+            trip_id=new_trip.id,
+            day_number=day.day,
+            title=day.title,
+            activities=[
+                activity.model_dump()
+                for activity in day.activities
+            ]
+        )
+
+        db.add(new_itinerary)
+
+    # 4. Commit trip and itinerary together
+    try:
+        db.commit()
+        db.refresh(new_trip)
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to save trip and itinerary"
+        )
 
     return new_trip
 
@@ -554,3 +535,112 @@ def generate_trip_budget(
         daily_estimated_cost=summary["daily_estimated_cost"],
         breakdown=breakdown
     )
+
+@app.post("/trips/{trip_id}/pdf")
+def download_trip_pdf(
+    trip_id: UUID,
+    budget_data: dict | None = Body(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    trip = db.scalar(
+        select(Trip).where(
+            Trip.id == trip_id,
+            Trip.user_id == current_user.id
+        )
+    )
+
+    if not trip:
+        raise HTTPException(
+            status_code=404,
+            detail="Trip not found"
+        )
+
+    itinerary_days = db.scalars(
+        select(Itinerary)
+        .where(Itinerary.trip_id == trip.id)
+        .order_by(Itinerary.day_number)
+    ).all()
+
+    trip_data = {
+        "destination": trip.destination,
+        "start_date": trip.start_date,
+        "end_date": trip.end_date,
+        "budget": trip.budget,
+        "currency": trip.currency,
+        "itineraries": [
+            {
+                "day_number": day.day_number,
+                "title": day.title,
+                "activities": day.activities
+            }
+            for day in itinerary_days
+        ]
+    }
+
+    print("PDF ITINERARY DATA:", trip_data["itineraries"])
+
+    pdf_buffer = generate_trip_pdf(
+        trip_data,
+        budget_data=budget_data
+    )
+
+    return StreamingResponse(
+        pdf_buffer,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="TravelMate_{trip.destination}.pdf"'
+            )
+        }
+    )
+
+
+@app.post(
+    "/trips/{trip_id}/recommendations",
+    response_model=RecommendationResponse
+)
+def get_trip_recommendations(
+    trip_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+
+    # 1. Fetch trip belonging to logged-in user
+    trip = db.scalar(
+        select(Trip).where(
+            Trip.id == trip_id,
+            Trip.user_id == current_user.id
+        )
+    )
+
+    if not trip:
+        raise HTTPException(
+            status_code=404,
+            detail="Trip not found"
+        )
+
+    # 2. Fetch existing itinerary
+    itinerary = {
+        "days": [
+            {
+                "day": item.day_number,
+                "title": item.title,
+                "activities": item.activities
+            }
+            for item in trip.itineraries
+        ]
+    }
+
+    # 3. Generate AI recommendations
+    recommendations = generate_recommendations(
+        destination=trip.destination,
+        start_date=str(trip.start_date),
+        end_date=str(trip.end_date),
+        budget=float(trip.budget) if trip.budget is not None else None,
+        currency=trip.currency,
+        itinerary=itinerary
+    )
+
+    # 4. Return structured recommendations
+    return recommendations

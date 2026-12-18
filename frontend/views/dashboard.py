@@ -10,7 +10,6 @@ from frontend.services.trip_service import (
 )
 from frontend.services.weather_service import get_destination_weather
 from frontend.components.trip_chat import render_trip_chat
-
 from frontend.services.location_service import (
     get_destination_location,
     get_itinerary_locations
@@ -18,7 +17,9 @@ from frontend.services.location_service import (
 from frontend.services.route_service import get_route
 from frontend.services.budget_service import generate_trip_budget
 from frontend.components.map_view import render_map
+from frontend.services.pdf_service import download_trip_pdf
 from backend.utils.currency import get_currency_symbol
+from frontend.components.recommendations import render_recommendations
 
 def render_dashboard():
 
@@ -384,7 +385,43 @@ def render_dashboard():
 
                         for category, amount in budget_data["breakdown"].items():
                             st.write(f"**{category.replace('_', ' ').title()}**: {symbol}{amount:,.2f}")                                                
-                
+
+                # Download PDF
+                st.divider()
+
+                if st.button(
+                    "📄 Generate Trip PDF",
+                    key=f"generate_pdf_{trip['id']}"
+                ):
+                    try:
+                        with st.spinner("Generating your travel PDF..."):
+
+                            budget_data = st.session_state.get(f"budget_{trip['id']}")
+
+                            pdf_bytes = download_trip_pdf(
+                                access_token=access_token,
+                                trip_id=trip["id"],
+                                budget_data=budget_data
+                            )
+
+                        st.download_button(
+                            label="⬇️ Download PDF",
+                            data=pdf_bytes,
+                            file_name=f"TravelMate_{trip['destination']}.pdf",
+                            mime="application/pdf",
+                            key=f"download_pdf_{trip['id']}"
+                        )
+
+                    except Exception as e:
+                        st.error(f"Unable to generate PDF: {e}")
+
+                # Recommandation
+                render_recommendations(
+                    trip=trip,
+                    access_token=access_token
+                )
+
+                # Chat
                 render_trip_chat(
                     trip=trip,
                     access_token=access_token
