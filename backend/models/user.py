@@ -46,7 +46,7 @@ class User(Base):
         nullable=False
     )
 
-    trips: Mapped[list[Trip]] = relationship(
+    trips: Mapped[list["Trip"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan"
     )
