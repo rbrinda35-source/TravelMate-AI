@@ -578,7 +578,7 @@ def download_trip_pdf(
         ]
     }
 
-    print("PDF ITINERARY DATA:", trip_data["itineraries"])
+    # print("PDF ITINERARY DATA:", trip_data["itineraries"])
 
     pdf_buffer = generate_trip_pdf(
         trip_data,
