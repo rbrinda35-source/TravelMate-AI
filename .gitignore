@@ -4,10 +4,15 @@ venv/
 
 # Environment variables / API keys
 .env
+.env.*
+!.env.example
 
 # Python cache
 __pycache__/
 *.py[cod]
+
+.mypy_cache/
+.pytest_cache/
 
 # Streamlit
 .streamlit/secrets.toml
