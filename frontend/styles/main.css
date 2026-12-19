@@ -1,0 +1,420 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap');
+
+/* =====================================
+   TRAVELMATE - PREMIUM DARK GREEN THEME
+===================================== */
+
+:root {
+    --bg-primary: #101B17;
+    --bg-secondary: #14221B;
+    --bg-card: #1B2922;
+    --bg-hover: #24372C;
+
+    --accent: #D6C19A;
+    --accent-hover: #C9B58E;
+    --accent-dark: #D6C19A;
+
+    --text-primary: #DDD4C2;
+    --text-secondary: #B8AE9C;
+    --text-muted: #8F897D;
+
+    --border: #52604F;
+    --success: #91A994;
+    --danger: #C58D82;
+
+    --shadow: 0 8px 30px rgba(0, 0, 0, 0.20);
+}
+
+/* =====================================
+   GLOBAL
+===================================== */
+
+.stApp {
+    background:
+        radial-gradient(circle at 85% 5%,
+            rgba(75, 105, 82, 0.12),
+            transparent 35%),
+        var(--bg-primary);
+
+    color: var(--text-primary);
+    font-family: 'DM Sans', sans-serif;
+}
+
+html,
+body,
+[class*="css"] {
+    font-family: 'DM Sans', sans-serif;
+    color: var(--text-secondary);
+}
+
+p,
+label,
+li {
+    color: var(--text-secondary);
+}
+
+h1,
+h2,
+h3,
+h4 {
+    font-family: 'DM Serif Display', serif !important;
+    color: var(--text-primary) !important;
+    font-weight: 400 !important;
+}
+
+h1 {
+    font-size: 2.6rem !important;
+}
+
+h2 {
+    font-size: 2rem !important;
+}
+
+h3 {
+    font-size: 1.5rem !important;
+}
+
+/* =====================================
+   SIDEBAR
+===================================== */
+
+section[data-testid="stSidebar"] {
+    background: #14221B;
+    border-right: 1px solid var(--border);
+}
+
+section[data-testid="stSidebar"] * {
+    color: var(--text-secondary);
+}
+
+section[data-testid="stSidebar"] h1,
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3 {
+    color: var(--text-primary) !important;
+}
+
+/* =====================================
+   INPUTS
+===================================== */
+
+.stTextInput input,
+.stTextArea textarea,
+.stNumberInput input,
+.stDateInput input,
+.stSelectbox div[data-baseweb="select"] {
+    background: var(--bg-card) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 9px !important;
+}
+
+.stTextInput input:focus,
+.stTextArea textarea:focus,
+.stNumberInput input:focus {
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 0 1px var(--accent) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--text-muted) !important;
+}
+
+
+/* =====================================
+   RADIO BUTTONS - MUTED SAGE
+===================================== */
+
+.stApp [data-testid="stRadio"] label {
+    color: var(--text-secondary) !important;
+}
+
+/* Radio outer circle */
+.stApp [data-testid="stRadio"] div[data-baseweb="radio"]>div:first-child {
+    border: 2px solid #91A994 !important;
+    background-color: transparent !important;
+}
+
+/* Selected radio inner circle */
+.stApp [data-testid="stRadio"] div[data-baseweb="radio"]>div:first-child>div {
+    background-color: #91A994 !important;
+}
+
+/* Native radio */
+.stApp [data-testid="stRadio"] input[type="radio"] {
+    accent-color: #91A994 !important;
+}
+
+/* =====================================
+   CHECKBOX
+===================================== */
+
+.stApp [data-testid="stCheckbox"] label {
+    color: var(--text-secondary) !important;
+}
+
+.stApp [data-testid="stCheckbox"] input {
+    accent-color: #91A994 !important;
+}
+
+
+/* =====================================
+   FORM SUBMIT BUTTON - CREAM
+===================================== */
+
+.stApp div[data-testid="stFormSubmitButton"] button {
+    background: #E8DDC5 !important;
+    background-color: #E8DDC5 !important;
+    color: #26352A !important;
+    border: 1px solid #E8DDC5 !important;
+    border-radius: 100px !important;
+    font-family: 'DM Sans', sans-serif !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+/* Button text */
+.stApp div[data-testid="stFormSubmitButton"] button p {
+    color: #26352A !important;
+}
+
+/* Hover */
+.stApp div[data-testid="stFormSubmitButton"] button:hover {
+    background: #D4C5A5 !important;
+    background-color: #D4C5A5 !important;
+    color: #17231B !important;
+    border-color: #D4C5A5 !important;
+}
+
+.stApp div[data-testid="stFormSubmitButton"] button:hover p {
+    color: #17231B !important;
+}
+
+
+/* =====================================
+   CARDS & CONTAINERS
+===================================== */
+
+div[data-testid="stMetric"],
+div[data-testid="stContainer"] {
+    border-radius: 12px;
+}
+
+div[data-testid="stMetric"] {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    padding: 16px;
+}
+
+div[data-testid="stMetricLabel"] {
+    color: var(--text-muted);
+}
+
+div[data-testid="stMetricValue"] {
+    color: var(--text-primary);
+}
+
+/* =====================================
+   EXPANDERS
+===================================== */
+
+.streamlit-expanderHeader {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    border-radius: 10px;
+}
+
+div[data-testid="stExpander"] {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+/* =====================================
+   TABS
+===================================== */
+
+.stTabs [data-baseweb="tab-list"] {
+    gap: 18px;
+    border-bottom: 1px solid var(--border);
+}
+
+.stTabs [data-baseweb="tab"] {
+    color: var(--text-muted);
+    background: transparent;
+}
+
+.stTabs [aria-selected="true"] {
+    color: var(--text-primary) !important;
+    border-bottom-color: var(--accent) !important;
+}
+
+/* =====================================
+   ALERTS & MESSAGES
+===================================== */
+
+div[data-testid="stAlert"] {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text-secondary);
+}
+
+.stSuccess {
+    color: var(--success) !important;
+}
+
+.stError {
+    color: var(--danger) !important;
+}
+
+/* =====================================
+   CUSTOM TRAVELMATE COMPONENTS
+===================================== */
+
+.tm-hero {
+    background: linear-gradient(120deg,
+            #1B3025,
+            #24372C);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 35px;
+    margin-bottom: 28px;
+}
+
+.tm-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    transition: all 0.25s ease;
+}
+
+.tm-card:hover {
+    background: var(--bg-hover);
+    border-color: #526B57;
+    transform: translateY(-3px);
+}
+
+.tm-card-content {
+    padding: 20px;
+}
+
+.tm-card-title {
+    color: var(--text-primary);
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.5rem;
+}
+
+.tm-section-title {
+    color: var(--text-primary);
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.9rem;
+    margin-bottom: 18px;
+}
+
+.tm-muted {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+/* =====================================
+   LINKS
+===================================== */
+
+a {
+    color: var(--accent) !important;
+}
+
+a:hover {
+    color: var(--accent-hover) !important;
+}
+
+/* =====================================
+   SCROLLBAR
+===================================== */
+
+::-webkit-scrollbar {
+    width: 7px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+    background: #46594A;
+    border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--accent);
+}
+
+/* =====================================
+   HIDE STREAMLIT BRANDING
+===================================== */
+
+#MainMenu {
+    visibility: hidden;
+}
+
+footer {
+    visibility: hidden;
+}
+
+
+/* =====================================
+   INPUT FOCUS - CHAMPAGNE
+===================================== */
+
+/* Input background and border */
+.stApp input,
+.stApp textarea {
+    background-color: #1B2922 !important;
+    color: #DDD4C2 !important;
+    border: 1px solid #52604F !important;
+    caret-color: #D6C19A !important;
+}
+
+/* Focused input */
+.stApp input:focus,
+.stApp textarea:focus {
+    border: 1px solid #D6C19A !important;
+    box-shadow: 0 0 0 1px #D6C19A !important;
+    outline: none !important;
+}
+
+/* Streamlit BaseWeb input wrapper */
+.stApp div[data-baseweb="input"]:focus-within,
+.stApp div[data-baseweb="textarea"]:focus-within {
+    border-color: #D6C19A !important;
+    box-shadow: 0 0 0 1px #D6C19A !important;
+}
+
+/* Placeholder */
+.stApp input::placeholder,
+.stApp textarea::placeholder {
+    color: #8F897D !important;
+}
+
+
+/* Remove blue autofill background */
+
+.stApp input:-webkit-autofill,
+.stApp input:-webkit-autofill:hover,
+.stApp input:-webkit-autofill:focus,
+.stApp textarea:-webkit-autofill {
+    -webkit-text-fill-color: #DDD4C2 !important;
+    -webkit-box-shadow: 0 0 0 1000px #1B2922 inset !important;
+    box-shadow: 0 0 0 1000px #1B2922 inset !important;
+    caret-color: #D6C19A !important;
+    transition: background-color 9999s ease-in-out 0s;
+}
+
+/* Keep typed text cream */
+.stApp input,
+.stApp textarea {
+    color: #DDD4C2 !important;
+    background-color: #1B2922 !important;
+}
